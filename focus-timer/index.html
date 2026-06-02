@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Focus Timer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f13;
+    --surface: #1a1a24;
+    --border: #2a2a3a;
+    --accent: #7c6af7;
+    --accent-dim: #4a3fbf;
+    --text: #e0dff5;
+    --muted: #7a788f;
+    --green: #4ecca3;
+    --yellow: #f7c948;
+    --red: #f77c6a;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+    gap: 2rem;
+  }
+
+  h1 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  /* ── Timer Card ── */
+  .timer-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2.5rem 3rem;
+    text-align: center;
+    width: 100%;
+    max-width: 380px;
+  }
+
+  .session-label {
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 1rem;
+  }
+
+  .clock {
+    font-size: 5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 0.5rem;
+  }
+
+  .clock.break { color: var(--green); }
+
+  .progress-bar {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin: 1.2rem 0 1.8rem;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: width 1s linear;
+  }
+  .progress-fill.break { background: var(--green); }
+
+  .controls { display: flex; gap: 0.75rem; justify-content: center; }
+
+  button {
+    border: none;
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+    border-radius: 10px;
+    padding: 0.6rem 1.4rem;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  button:active { transform: scale(0.96); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-secondary {
+    background: var(--border);
+    color: var(--text);
+  }
+  button:disabled { opacity: 0.35; cursor: default; }
+
+  /* ── Duration Pills ── */
+  .duration-row {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: center;
+    margin-top: 1.4rem;
+    flex-wrap: wrap;
+  }
+  .pill {
+    padding: 0.3rem 0.85rem;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s;
+  }
+  .pill.active, .pill:hover {
+    background: var(--accent-dim);
+    color: var(--text);
+    border-color: var(--accent);
+  }
+
+  /* ── Mood Modal ── */
+  .overlay {
+    display: none;
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  .overlay.open { display: flex; }
+
+  .mood-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2rem;
+    max-width: 340px;
+    width: 90%;
+    text-align: center;
+  }
+  .mood-card h2 { font-size: 1.1rem; margin-bottom: 0.4rem; }
+  .mood-card p  { font-size: 0.85rem; color: var(--muted); margin-bottom: 1.5rem; }
+
+  .emojis { display: flex; gap: 0.6rem; justify-content: center; margin-bottom: 1.5rem; }
+  .emoji-btn {
+    font-size: 2rem;
+    background: var(--border);
+    border-radius: 12px;
+    padding: 0.5rem 0.6rem;
+    line-height: 1;
+    border: 2px solid transparent;
+    transition: all 0.15s;
+  }
+  .emoji-btn:hover, .emoji-btn.selected {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    transform: scale(1.12);
+  }
+
+  .task-input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 0.6rem 0.85rem;
+    font-size: 0.9rem;
+    margin-bottom: 1.2rem;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .task-input:focus { border-color: var(--accent); }
+  .task-input::placeholder { color: var(--muted); }
+
+  /* ── Stats Chart ── */
+  .stats-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 380px;
+  }
+  .stats-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.2rem;
+  }
+  .stats-header h2 { font-size: 0.9rem; font-weight: 600; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; }
+  .stats-summary { font-size: 0.8rem; color: var(--muted); }
+
+  .chart { display: flex; align-items: flex-end; gap: 6px; height: 100px; }
+  .bar-group { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; }
+  .bar-wrap { width: 100%; height: 80px; display: flex; align-items: flex-end; }
+  .bar {
+    width: 100%;
+    border-radius: 4px 4px 0 0;
+    min-height: 4px;
+    position: relative;
+    transition: height 0.4s ease;
+  }
+  .bar-mood { background: var(--accent); }
+  .bar-focus { background: var(--green); opacity: 0.6; }
+  .bar-label { font-size: 0.65rem; color: var(--muted); text-align: center; }
+
+  .legend {
+    display: flex;
+    gap: 1rem;
+    margin-top: 0.8rem;
+    justify-content: center;
+  }
+  .legend-item { display: flex; align-items: center; gap: 0.4rem; font-size: 0.72rem; color: var(--muted); }
+  .legend-dot { width: 8px; height: 8px; border-radius: 2px; }
+
+  .empty-state {
+    color: var(--muted);
+    font-size: 0.85rem;
+    text-align: center;
+    padding: 1.5rem 0;
+  }
+
+  /* ── Session Log ── */
+  .log-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 380px;
+  }
+  .log-title {
+    font-size: 0.9rem; font-weight: 600; color: var(--muted);
+    letter-spacing: 0.1em; text-transform: uppercase;
+    margin-bottom: 1rem;
+  }
+  .log-list { display: flex; flex-direction: column; gap: 0.6rem; }
+  .log-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.85rem;
+    background: var(--bg);
+    border-radius: 10px;
+    font-size: 0.82rem;
+  }
+  .log-emoji { font-size: 1.2rem; }
+  .log-task { flex: 1; color: var(--text); }
+  .log-meta { color: var(--muted); font-size: 0.75rem; white-space: nowrap; }
+  .log-empty { color: var(--muted); font-size: 0.85rem; text-align: center; padding: 0.75rem 0; }
+
+  @media (max-width: 420px) {
+    .clock { font-size: 4rem; }
+    .timer-card { padding: 2rem 1.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Focus Timer</h1>
+
+<!-- Timer Card -->
+<div class="timer-card">
+  <div class="session-label" id="sessionLabel">Focus Session</div>
+  <div class="clock" id="clock">25:00</div>
+
+  <div class="progress-bar">
+    <div class="progress-fill" id="progressFill" style="width:100%"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-primary" id="startBtn" onclick="startSession()">Start</button>
+    <button class="btn-secondary" id="pauseBtn" onclick="pauseTimer()" disabled>Pause</button>
+    <button class="btn-secondary" onclick="resetTimer()">Reset</button>
+  </div>
+
+  <div class="duration-row" id="durationPills">
+    <span class="pill active" onclick="setDuration(25, this)">25 min</span>
+    <span class="pill" onclick="setDuration(50, this)">50 min</span>
+    <span class="pill" onclick="setDuration(90, this)">90 min</span>
+  </div>
+</div>
+
+<!-- Stats Chart -->
+<div class="stats-card">
+  <div class="stats-header">
+    <h2>Today's Sessions</h2>
+    <span class="stats-summary" id="statsSummary"></span>
+  </div>
+  <div id="chartArea"><div class="empty-state">Complete a session to see your chart.</div></div>
+  <div class="legend" id="legend" style="display:none">
+    <div class="legend-item"><div class="legend-dot" style="background:var(--accent)"></div>Mood</div>
+    <div class="legend-item"><div class="legend-dot" style="background:var(--green);opacity:0.6"></div>Duration</div>
+  </div>
+</div>
+
+<!-- Session Log -->
+<div class="log-card">
+  <div class="log-title">Session Log</div>
+  <div class="log-list" id="logList">
+    <div class="log-empty">No sessions yet today.</div>
+  </div>
+</div>
+
+<!-- Mood Modal -->
+<div class="overlay" id="overlay">
+  <div class="mood-card">
+    <h2 id="modalTitle">How are you feeling?</h2>
+    <p id="modalSub">Before we start — check in with yourself.</p>
+
+    <div class="emojis" id="emojiRow">
+      <button class="emoji-btn" onclick="selectMood(1, this)" title="Rough">😩</button>
+      <button class="emoji-btn" onclick="selectMood(2, this)" title="Meh">😐</button>
+      <button class="emoji-btn" onclick="selectMood(3, this)" title="OK">🙂</button>
+      <button class="emoji-btn" onclick="selectMood(4, this)" title="Good">😊</button>
+      <button class="emoji-btn" onclick="selectMood(5, this)" title="Great">🤩</button>
+    </div>
+
+    <input class="task-input" id="taskInput" placeholder="What are you focusing on? (optional)" maxlength="60">
+    <button class="btn-primary" id="confirmBtn" onclick="confirmMood()" disabled style="width:100%">Let's go →</button>
+  </div>
+</div>
+
+<script>
+// ── State ──
+const MOODS = ['😩','😐','🙂','😊','🤩'];
+const MOOD_LABELS = ['Rough','Meh','OK','Good','Great'];
+
+let focusMinutes = 25;
+let breakMinutes = 5;
+let totalSeconds = focusMinutes * 60;
+let remaining = totalSeconds;
+let timerInterval = null;
+let isRunning = false;
+let isBreak = false;
+let currentMood = 0;
+let pendingSession = null;
+
+let sessions = JSON.parse(localStorage.getItem('focusSessions') || '[]')
+  .filter(s => s.date === today());
+
+function today() {
+  return new Date().toLocaleDateString();
+}
+
+function fmt(secs) {
+  const m = String(Math.floor(secs / 60)).padStart(2, '0');
+  const s = String(secs % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+// ── Duration ──
+function setDuration(mins, el) {
+  if (isRunning) return;
+  focusMinutes = mins;
+  totalSeconds = mins * 60;
+  remaining = totalSeconds;
+  updateClock();
+  document.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+}
+
+// ── Timer ──
+function startSession() {
+  if (isBreak) {
+    beginTimer();
+    return;
+  }
+  currentMood = 0;
+  document.getElementById('taskInput').value = '';
+  document.querySelectorAll('.emoji-btn').forEach(b => b.classList.remove('selected'));
+  document.getElementById('confirmBtn').disabled = true;
+  document.getElementById('modalTitle').textContent = 'How are you feeling?';
+  document.getElementById('modalSub').textContent = 'Before we start — check in with yourself.';
+  document.getElementById('emojiRow').style.display = 'flex';
+  document.getElementById('taskInput').style.display = '';
+  document.getElementById('overlay').classList.add('open');
+}
+
+function selectMood(val, el) {
+  currentMood = val;
+  document.querySelectorAll('.emoji-btn').forEach(b => b.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('confirmBtn').disabled = false;
+}
+
+function confirmMood() {
+  const task = document.getElementById('taskInput').value.trim();
+  pendingSession = {
+    mood: currentMood,
+    moodEmoji: MOODS[currentMood - 1],
+    moodLabel: MOOD_LABELS[currentMood - 1],
+    task: task || 'Deep work',
+    minutes: focusMinutes,
+    date: today(),
+    time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
+  };
+  document.getElementById('overlay').classList.remove('open');
+  beginTimer();
+}
+
+function beginTimer() {
+  isRunning = true;
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('pauseBtn').disabled = false;
+  document.getElementById('durationPills').style.opacity = '0.4';
+  document.getElementById('durationPills').style.pointerEvents = 'none';
+
+  timerInterval = setInterval(() => {
+    remaining--;
+    updateClock();
+    if (remaining <= 0) finishSession();
+  }, 1000);
+}
+
+function pauseTimer() {
+  if (isRunning) {
+    clearInterval(timerInterval);
+    isRunning = false;
+    document.getElementById('pauseBtn').textContent = 'Resume';
+    document.getElementById('startBtn').disabled = true;
+  } else {
+    beginTimer();
+    document.getElementById('pauseBtn').textContent = 'Pause';
+  }
+}
+
+function resetTimer() {
+  clearInterval(timerInterval);
+  isRunning = false;
+  isBreak = false;
+  remaining = focusMinutes * 60;
+  totalSeconds = focusMinutes * 60;
+  updateClock();
+  updateLabel();
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('startBtn').textContent = 'Start';
+  document.getElementById('pauseBtn').disabled = true;
+  document.getElementById('pauseBtn').textContent = 'Pause';
+  document.getElementById('durationPills').style.opacity = '';
+  document.getElementById('durationPills').style.pointerEvents = '';
+  document.getElementById('progressFill').className = 'progress-fill';
+}
+
+function finishSession() {
+  clearInterval(timerInterval);
+  isRunning = false;
+
+  if (!isBreak && pendingSession) {
+    sessions.push(pendingSession);
+    saveSessions();
+    renderChart();
+    renderLog();
+    notify(`Session done! Take a ${breakMinutes}-min break.`);
+  }
+
+  // Switch mode
+  isBreak = !isBreak;
+  if (isBreak) {
+    remaining = breakMinutes * 60;
+    totalSeconds = breakMinutes * 60;
+  } else {
+    remaining = focusMinutes * 60;
+    totalSeconds = focusMinutes * 60;
+  }
+
+  updateClock();
+  updateLabel();
+
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('startBtn').textContent = isBreak ? 'Start Break' : 'Start';
+  document.getElementById('pauseBtn').disabled = true;
+  document.getElementById('pauseBtn').textContent = 'Pause';
+  document.getElementById('durationPills').style.opacity = '';
+  document.getElementById('durationPills').style.pointerEvents = '';
+  document.getElementById('progressFill').className = 'progress-fill' + (isBreak ? ' break' : '');
+}
+
+function updateClock() {
+  document.getElementById('clock').textContent = fmt(remaining);
+  document.getElementById('clock').className = 'clock' + (isBreak ? ' break' : '');
+  const pct = (remaining / totalSeconds) * 100;
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function updateLabel() {
+  document.getElementById('sessionLabel').textContent = isBreak ? 'Break Time' : 'Focus Session';
+}
+
+function notify(msg) {
+  if (Notification.permission === 'granted') {
+    new Notification('Focus Timer', { body: msg, icon: '' });
+  }
+  // Also beep
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.15, 0.3].forEach(t => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 660;
+      g.gain.setValueAtTime(0.3, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.12);
+      o.start(ctx.currentTime + t);
+      o.stop(ctx.currentTime + t + 0.12);
+    });
+  } catch(e) {}
+}
+
+// ── Persistence ──
+function saveSessions() {
+  const all = JSON.parse(localStorage.getItem('focusSessions') || '[]')
+    .filter(s => s.date !== today());
+  localStorage.setItem('focusSessions', JSON.stringify([...all, ...sessions]));
+}
+
+// ── Chart ──
+function renderChart() {
+  const area = document.getElementById('chartArea');
+  if (sessions.length === 0) {
+    area.innerHTML = '<div class="empty-state">Complete a session to see your chart.</div>';
+    document.getElementById('legend').style.display = 'none';
+    document.getElementById('statsSummary').textContent = '';
+    return;
+  }
+
+  const maxMins = Math.max(...sessions.map(s => s.minutes));
+  const chart = document.createElement('div');
+  chart.className = 'chart';
+
+  sessions.forEach((s, i) => {
+    const moodH = (s.mood / 5) * 80;
+    const focusH = Math.max(4, (s.minutes / Math.max(maxMins, 1)) * 80);
+    chart.innerHTML += `
+      <div class="bar-group">
+        <div class="bar-wrap" style="position:relative">
+          <div class="bar bar-focus" style="height:${focusH}px;width:45%;margin-right:2px"></div>
+          <div class="bar bar-mood" style="height:${moodH}px;width:45%"></div>
+        </div>
+        <div class="bar-label">#${i+1}</div>
+      </div>`;
+  });
+
+  area.innerHTML = '';
+  area.appendChild(chart);
+  document.getElementById('legend').style.display = 'flex';
+
+  const totalMins = sessions.reduce((a, s) => a + s.minutes, 0);
+  const avgMood = (sessions.reduce((a, s) => a + s.mood, 0) / sessions.length).toFixed(1);
+  document.getElementById('statsSummary').textContent =
+    `${sessions.length} session${sessions.length>1?'s':''} · ${totalMins}min · mood ${avgMood}/5`;
+}
+
+// ── Log ──
+function renderLog() {
+  const list = document.getElementById('logList');
+  if (sessions.length === 0) {
+    list.innerHTML = '<div class="log-empty">No sessions yet today.</div>';
+    return;
+  }
+  list.innerHTML = [...sessions].reverse().map(s => `
+    <div class="log-item">
+      <span class="log-emoji">${s.moodEmoji}</span>
+      <span class="log-task">${s.task}</span>
+      <span class="log-meta">${s.minutes}min · ${s.time}</span>
+    </div>`).join('');
+}
+
+// ── Init ──
+updateClock();
+renderChart();
+renderLog();
+if (Notification.permission === 'default') Notification.requestPermission();
+</script>
+</body>
+</html>
